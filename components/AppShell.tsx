@@ -10,6 +10,7 @@ const NAV = [
   { href: "/dashboard", label: "Báo cáo tiến độ", icon: "▦" },
   { href: "/timeline", label: "Timeline (Gantt)", icon: "▤" },
   { href: "/ngan-sach", label: "Quản lý ngân sách", icon: "₫" },
+  { href: "/thi-cong", label: "Theo dõi thi công", icon: "⚒" },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

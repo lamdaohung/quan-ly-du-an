@@ -10,6 +10,7 @@
 | `/dashboard` | Báo cáo tiến độ: KPI (tổng dự án, tỷ lệ hoàn thành TB, số việc đúng hạn/trễ hạn), biểu đồ cột Dự toán vs Thực chi, xuất **CSV** / **Excel** |
 | `/timeline` | Biểu đồ Gantt theo dự án và đầu việc. Việc quá `due_date` mà `progress < 100` được tô đỏ. Lọc theo dự án, người phụ trách, thang Ngày/Tuần/Tháng |
 | `/ngan-sach` | So sánh Dự toán (`estimated_amount`) và Thực chi (`actual_amount`) theo hạng mục, tỷ lệ giải ngân. Cảnh báo **cam** khi trên 80% và **đỏ** khi trên 100% tổng ngân sách dự án |
+| `/thi-cong` | Theo dõi thi công theo từng nhà thầu: nhập / xuất Excel, cảnh báo quá hạn, vượt ngân sách, vướng mắc. Cần chạy thêm `supabase/thi_cong.sql` |
 
 ## Phân quyền
 
