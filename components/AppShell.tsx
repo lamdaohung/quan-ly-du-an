@@ -11,6 +11,7 @@ const NAV = [
   { href: "/timeline", label: "Timeline (Gantt)", icon: "▤" },
   { href: "/ngan-sach", label: "Quản lý ngân sách", icon: "₫" },
   { href: "/thi-cong", label: "Theo dõi thi công", icon: "⚒" },
+  { href: "/brand", label: "Brand đầu tư", icon: "◈" },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
