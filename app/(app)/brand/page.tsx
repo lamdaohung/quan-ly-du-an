@@ -13,7 +13,7 @@ const BUILD_DAYS = 20;
 const SOON_DAYS = 3; // còn từ 0 đến 3 ngày là "sắp đến hạn"
 const CATEGORIES = ["AV", "ICT", "SDA", "RAC", "WM", "REF"];
 
-type Field = "project" | "location" | "category" | "brand_wall" | "brand_island" | "d_date" | "design1_date" | "design2_date" | "confirm_date" | "drawing_url" | "build_date" | "done_date" | "note";
+type Field = "project" | "location" | "category" | "brand_wall" | "brand_island" | "d_date" | "confirm_date" | "drawing_url" | "build_date" | "done_date" | "note";
 type Item = { id: string } & Record<Field, string | null>;
 
 const FIELDS: [Field, string, "text" | "date" | "url" | "area" | "select"][] = [
@@ -23,8 +23,6 @@ const FIELDS: [Field, string, "text" | "date" | "url" | "area" | "select"][] = [
   ["brand_wall", "Brand quầy VÁCH", "text"],
   ["brand_island", "Brand quầy ĐẢO", "text"],
   ["d_date", "Ngày D – Brand chốt đầu tư *", "date"],
-  ["design1_date", "Ngày gửi thiết kế lần 1", "date"],
-  ["design2_date", "Ngày gửi thiết kế lần 2", "date"],
   ["confirm_date", "Ngày I&D chốt thiết kế", "date"],
   ["drawing_url", "Link bản vẽ đã chốt", "url"],
   ["build_date", "Ngày Brand vào thi công", "date"],
@@ -32,15 +30,14 @@ const FIELDS: [Field, string, "text" | "date" | "url" | "area" | "select"][] = [
   ["note", "Ghi chú / vướng mắc", "area"],
 ];
 
-const STATUSES = ["Chờ thiết kế", "Chờ chốt thiết kế", "Chờ link bản vẽ", "Chờ thi công", "Đang thi công", "Hoàn thành"];
+const STATUSES = ["Chờ chốt thiết kế", "Chờ link bản vẽ", "Chờ thi công", "Đang thi công", "Hoàn thành"];
 
 function status(t: Item) {
   if (t.done_date) return "Hoàn thành";
   if (t.build_date) return "Đang thi công";
   if (t.drawing_url) return "Chờ thi công";
   if (t.confirm_date) return "Chờ link bản vẽ";
-  if (t.design1_date || t.design2_date) return "Chờ chốt thiết kế";
-  return "Chờ thiết kế";
+  return "Chờ chốt thiết kế";
 }
 
 /** Một mốc: hạn kế hoạch và ngày thực tế. Trễ nếu làm sau hạn, hoặc quá hạn mà chưa làm. */
@@ -53,7 +50,6 @@ function milestones(t: Item) {
     late: (actual ?? todayISO()) > plan,
   });
   return {
-    design: make("Gửi thiết kế", addDays(d, DESIGN_DAYS), t.design1_date ?? t.design2_date),
     confirm: make("Chốt thiết kế", addDays(d, CONFIRM_DAYS), t.confirm_date),
     // chỉ tính hạn thi công khi đã có link bản vẽ
     build: t.drawing_url ? make("Thi công", addDays(d, BUILD_DAYS), t.build_date) : null,
@@ -174,9 +170,7 @@ export default function BrandPage() {
         "VÁCH": t.brand_wall ?? "",
         "ĐẢO": t.brand_island ?? "",
         "Brand xác nhận đầu tư (D)": date(t.d_date),
-        "Hạn gửi thiết kế (D+7)": date(m.design.plan),
-        "Gửi thiết kế lần 1": date(t.design1_date),
-        "Gửi thiết kế lần 2": date(t.design2_date),
+        "Hạn gửi thiết kế (D+7)": date(addDays(t.d_date!, DESIGN_DAYS)),
         "Hạn chốt thiết kế (D+10)": date(m.confirm.plan),
         "I&D xác nhận thiết kế": date(t.confirm_date),
         "Link bản vẽ": t.drawing_url ?? "",
@@ -197,7 +191,7 @@ export default function BrandPage() {
   if (loading) return <Spinner />;
 
   const stats: [string, number, string][] = [
-    ...["Chờ thiết kế", "Chờ chốt thiết kế", "Chờ link bản vẽ", "Chờ thi công", "Hoàn thành"].map(
+    ...["Chờ chốt thiết kế", "Chờ link bản vẽ", "Chờ thi công", "Hoàn thành"].map(
       (label) => [label, inCategory.filter((t) => matches(t, label)).length, label] as [string, number, string]
     ),
     ["Sắp đến hạn", inCategory.filter(dueSoon).length, "soon"],
@@ -236,7 +230,7 @@ export default function BrandPage() {
       />
       <ErrorBox message={error} />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-6">
         {stats.map(([label, value, key]) => (
           <button
             key={label}
@@ -300,7 +294,7 @@ export default function BrandPage() {
           <table className="w-full">
             <thead>
               <tr>
-                {["Dự án / địa điểm", "Ngành", "VÁCH", "ĐẢO", "Ngày D", "Gửi thiết kế (D+7)", "Chốt thiết kế (D+10)", "Bản vẽ", "Thi công (D+20)", "Hoàn thành", "Trạng thái"].map((h) => <th key={h} className={th}>{h}</th>)}
+                {["Dự án / địa điểm", "Ngành", "VÁCH", "ĐẢO", "Ngày D", "Hạn gửi thiết kế (D+7)", "Chốt thiết kế (D+10)", "Bản vẽ", "Thi công (D+20)", "Hoàn thành", "Trạng thái"].map((h) => <th key={h} className={th}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -317,10 +311,7 @@ export default function BrandPage() {
                     <td className={td}>{t.brand_wall}</td>
                     <td className={td}>{t.brand_island}</td>
                     <td className={`${td} whitespace-nowrap`}>{formatDate(t.d_date)}</td>
-                    <td className={td}>
-                      {cell(m.design)}
-                      {t.design2_date && <div className="whitespace-nowrap text-xs text-slate-500">Lần 2: {formatDate(t.design2_date)}</div>}
-                    </td>
+                    <td className={`${td} whitespace-nowrap`}>{formatDate(addDays(t.d_date!, DESIGN_DAYS))}</td>
                     <td className={td}>{cell(m.confirm)}</td>
                     <td className={td}>
                       {link ? (
