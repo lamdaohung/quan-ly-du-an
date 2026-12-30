@@ -16,6 +16,10 @@ create table if not exists public.brand_items (
   note text,
   created_at timestamptz not null default now()
 );
+-- Ngành hàng (bổ sung sau)
+alter table public.brand_items add column if not exists category text
+  check (category in ('AV', 'ICT', 'SDA', 'RAC', 'WM', 'REF'));
+
 grant select, insert, update, delete on public.brand_items to authenticated;
 alter table public.brand_items enable row level security;
 

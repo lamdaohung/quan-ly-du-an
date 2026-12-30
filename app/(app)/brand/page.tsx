@@ -10,13 +10,16 @@ import { EmptyState, ErrorBox, Modal, PageHeader, Spinner } from "@/components/u
 const DESIGN_DAYS = 7;
 const CONFIRM_DAYS = 10;
 const BUILD_DAYS = 20;
+const SOON_DAYS = 3; // còn từ 0 đến 3 ngày là "sắp đến hạn"
+const CATEGORIES = ["AV", "ICT", "SDA", "RAC", "WM", "REF"];
 
-type Field = "project" | "location" | "brand_wall" | "brand_island" | "d_date" | "design1_date" | "design2_date" | "confirm_date" | "drawing_url" | "build_date" | "done_date" | "note";
+type Field = "project" | "location" | "category" | "brand_wall" | "brand_island" | "d_date" | "design1_date" | "design2_date" | "confirm_date" | "drawing_url" | "build_date" | "done_date" | "note";
 type Item = { id: string } & Record<Field, string | null>;
 
-const FIELDS: [Field, string, "text" | "date" | "url" | "area"][] = [
+const FIELDS: [Field, string, "text" | "date" | "url" | "area" | "select"][] = [
   ["project", "Dự án *", "text"],
   ["location", "Địa điểm", "text"],
+  ["category", "Ngành hàng *", "select"],
   ["brand_wall", "Brand quầy VÁCH", "text"],
   ["brand_island", "Brand quầy ĐẢO", "text"],
   ["d_date", "Ngày D – Brand chốt đầu tư *", "date"],
@@ -63,6 +66,21 @@ function overdue(t: Item) {
   return Object.values(milestones(t)).filter((m) => m && !m.actual && m.late).map((m) => m!.name);
 }
 
+/** Mốc chưa làm, hạn trong vài ngày tới (không tính dòng đã trễ) */
+function dueSoon(t: Item) {
+  if (t.done_date || overdue(t).length) return false;
+  const limit = addDays(todayISO(), SOON_DAYS);
+  return Object.values(milestones(t)).some((m) => m && !m.actual && m.plan >= todayISO() && m.plan <= limit);
+}
+
+/** Số Brand trong một dòng: vách và đảo khác tên tính là 2, còn lại tính là 1 */
+function brandCount(t: Item) {
+  const names = new Set([t.brand_wall, t.brand_island].filter(Boolean).map((n) => n!.trim().toLowerCase()));
+  return names.size || 1;
+}
+const totalBrands = (r: Item[]) => r.reduce((s, t) => s + brandCount(t), 0);
+const notConfirmed = (t: Item) => !t.confirm_date && !t.build_date && !t.done_date;
+
 const safeLink = (u: string | null) => (u && /^https?:\/\//i.test(u) ? u : null);
 
 export default function BrandPage() {
@@ -74,6 +92,7 @@ export default function BrandPage() {
   const [query, setQuery] = useState("");
   const [project, setProject] = useState("");
   const [state, setState] = useState("");
+  const [category, setCategory] = useState("");
   const [editing, setEditing] = useState<Item | "new" | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -102,7 +121,10 @@ export default function BrandPage() {
   const scope = items.filter(
     (t) => (!project || t.project === project) && (!q || FIELDS.map(([k]) => t[k] ?? "").join(" ").toLowerCase().includes(q))
   );
-  const rows = scope.filter((t) => !state || (state === "late" ? overdue(t).length > 0 : status(t) === state));
+  const inCategory = scope.filter((t) => !category || t.category === category);
+  const matches = (t: Item, key: string) =>
+    key === "late" ? overdue(t).length > 0 : key === "soon" ? dueSoon(t) : key === "unconfirmed" ? notConfirmed(t) : status(t) === key;
+  const rows = inCategory.filter((t) => !state || matches(t, state));
 
   function open(t: Item | "new") {
     setFormError(null);
@@ -112,7 +134,7 @@ export default function BrandPage() {
 
   async function save() {
     const v = Object.fromEntries(FIELDS.map(([k]) => [k, (form[k] ?? "").trim() || null])) as Record<Field, string | null>;
-    if (!v.project || !v.d_date) return setFormError("Vui lòng nhập dự án và ngày D.");
+    if (!v.project || !v.category || !v.d_date) return setFormError("Vui lòng nhập dự án, ngành hàng và ngày D.");
     if (v.drawing_url && !safeLink(v.drawing_url)) return setFormError("Link bản vẽ phải bắt đầu bằng http:// hoặc https://");
     // vừa dán link mà chưa ghi ngày chốt thì lấy hôm nay
     const newLink = v.drawing_url && (editing === "new" || !editing?.drawing_url);
@@ -148,6 +170,7 @@ export default function BrandPage() {
       return {
         "Dự án": t.project,
         "Địa điểm": t.location ?? "",
+        "Ngành hàng": t.category ?? "",
         "VÁCH": t.brand_wall ?? "",
         "ĐẢO": t.brand_island ?? "",
         "Brand xác nhận đầu tư (D)": date(t.d_date),
@@ -162,6 +185,7 @@ export default function BrandPage() {
         "Hoàn thành lắp quầy kệ": date(t.done_date),
         "Trạng thái": status(t),
         "Đang trễ": overdue(t).join(", "),
+        "Sắp đến hạn": dueSoon(t) ? "Có" : "",
         "Ghi chú": t.note ?? "",
       };
     });
@@ -173,10 +197,14 @@ export default function BrandPage() {
   if (loading) return <Spinner />;
 
   const stats: [string, number, string][] = [
-    ["Tổng số dòng", scope.length, ""],
-    ...STATUSES.map((s) => [s, scope.filter((t) => status(t) === s).length, s] as [string, number, string]),
-    ["Đang trễ hạn", scope.filter((t) => overdue(t).length).length, "late"],
+    ...["Chờ thiết kế", "Chờ chốt thiết kế", "Chờ link bản vẽ", "Chờ thi công", "Hoàn thành"].map(
+      (label) => [label, inCategory.filter((t) => matches(t, label)).length, label] as [string, number, string]
+    ),
+    ["Sắp đến hạn", inCategory.filter(dueSoon).length, "soon"],
+    ["Đang trễ hạn", inCategory.filter((t) => overdue(t).length).length, "late"],
   ];
+  // Các dòng cũ chưa chọn ngành hàng được gom riêng để tổng không bị thiếu
+  const groups = [...CATEGORIES, ...(scope.some((t) => !t.category) ? [""] : [])];
   const th = "whitespace-nowrap border-b border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-slate-500";
   const td = "border-t border-slate-100 px-3 py-2 align-top text-sm";
   const input = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
@@ -187,8 +215,8 @@ export default function BrandPage() {
       <span className="text-slate-400">Chờ link</span>
     ) : (
       <div className="whitespace-nowrap">
-        <div className={m.late ? "font-semibold text-red-700" : m.actual ? "text-green-700" : "text-slate-900"}>
-          {m.actual ? `✓ ${formatDate(m.actual)}` : m.late ? "Quá hạn" : "Chưa làm"}
+        <div className={m.late ? "font-semibold text-red-700" : m.actual ? "text-green-700" : m.plan <= addDays(todayISO(), SOON_DAYS) ? "font-semibold text-orange-700" : "text-slate-900"}>
+          {m.actual ? `✓ ${formatDate(m.actual)}` : m.late ? "Quá hạn" : m.plan <= addDays(todayISO(), SOON_DAYS) ? "Sắp đến hạn" : "Chưa làm"}
         </div>
         <div className="text-xs text-slate-500">Hạn {formatDate(m.plan)}</div>
       </div>
@@ -208,18 +236,44 @@ export default function BrandPage() {
       />
       <ErrorBox message={error} />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
         {stats.map(([label, value, key]) => (
           <button
             key={label}
             className={`card p-3 text-left ${state === key ? "ring-2 ring-blue-600" : ""}`}
             aria-pressed={state === key}
-            onClick={() => { setState(key); setTab("list"); }}
+            onClick={() => { setState(state === key ? "" : key); setTab("list"); }}
           >
-            <p className={`text-xl font-semibold tabular-nums ${key === "late" && value ? "text-red-700" : "text-slate-900"}`}>{value}</p>
+            <p className={`text-xl font-semibold tabular-nums ${!value ? "text-slate-900" : key === "late" ? "text-red-700" : key === "soon" ? "text-orange-700" : "text-slate-900"}`}>{value}</p>
             <p className="text-xs text-slate-500">{label}</p>
           </button>
         ))}
+      </div>
+
+      <div className="card mb-4 p-3">
+        <p className="mb-2 text-sm font-semibold text-slate-900">
+          Brand chưa chốt thiết kế / tổng: {totalBrands(scope.filter(notConfirmed))}/{totalBrands(scope)}
+        </p>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {groups.map((c) => {
+            const r = scope.filter((t) => (t.category ?? "") === c);
+            const active = !!c && category === c && state === "unconfirmed";
+            return (
+              <button
+                key={c}
+                disabled={!c}
+                aria-pressed={active}
+                className={`rounded-lg border border-slate-200 p-2 text-left ${active ? "ring-2 ring-blue-600" : ""}`}
+                onClick={() => { setCategory(active ? "" : c); setState(active ? "" : "unconfirmed"); setTab("list"); }}
+              >
+                <p className="text-xs text-slate-500">{c || "Chưa phân loại"}</p>
+                <p className="text-lg font-semibold tabular-nums text-slate-900">
+                  {totalBrands(r.filter(notConfirmed))}<span className="text-slate-400">/{totalBrands(r)}</span>
+                </p>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="mb-3 flex flex-wrap gap-2">
@@ -233,16 +287,20 @@ export default function BrandPage() {
           <option value="">Mọi dự án</option>
           {projects.map((p) => <option key={p}>{p}</option>)}
         </select>
+        <select className={`${input} sm:w-44`} aria-label="Ngành hàng" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">Mọi ngành hàng</option>
+          {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+        </select>
       </div>
 
       <div className="card overflow-x-auto">
-        {!(tab === "list" ? rows : scope).length ? (
+        {!(tab === "list" ? rows : inCategory).length ? (
           <EmptyState text={items.length ? "Không có dòng khớp bộ lọc." : "Chưa có dữ liệu. Bấm “+ Thêm Brand” để nhập."} />
         ) : tab === "list" ? (
           <table className="w-full">
             <thead>
               <tr>
-                {["Dự án / địa điểm", "VÁCH", "ĐẢO", "Ngày D", "Gửi thiết kế (D+7)", "Chốt thiết kế (D+10)", "Bản vẽ", "Thi công (D+20)", "Hoàn thành", "Trạng thái"].map((h) => <th key={h} className={th}>{h}</th>)}
+                {["Dự án / địa điểm", "Ngành", "VÁCH", "ĐẢO", "Ngày D", "Gửi thiết kế (D+7)", "Chốt thiết kế (D+10)", "Bản vẽ", "Thi công (D+20)", "Hoàn thành", "Trạng thái"].map((h) => <th key={h} className={th}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -255,6 +313,7 @@ export default function BrandPage() {
                       <button className="text-left font-semibold text-blue-700">{t.project}</button>
                       <div className="text-xs text-slate-500">{t.location}</div>
                     </td>
+                    <td className={td}>{t.category}</td>
                     <td className={td}>{t.brand_wall}</td>
                     <td className={td}>{t.brand_island}</td>
                     <td className={`${td} whitespace-nowrap`}>{formatDate(t.d_date)}</td>
@@ -280,12 +339,12 @@ export default function BrandPage() {
           <table className="w-full">
             <thead>
               <tr>
-                {["Dự án", "Số dòng", ...STATUSES, "Đang trễ"].map((h) => <th key={h} className={th}>{h}</th>)}
+                {["Dự án", "Số dòng", ...STATUSES, "Sắp đến hạn", "Đang trễ"].map((h) => <th key={h} className={th}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
-              {[...new Set(scope.map((t) => t.project!))].map((p) => {
-                const r = scope.filter((t) => t.project === p);
+              {[...new Set(inCategory.map((t) => t.project!))].map((p) => {
+                const r = inCategory.filter((t) => t.project === p);
                 const late = r.filter((t) => overdue(t).length).length;
                 return (
                   <tr key={p}>
@@ -294,6 +353,7 @@ export default function BrandPage() {
                     </td>
                     <td className={td}>{r.length}</td>
                     {STATUSES.map((s) => <td key={s} className={td}>{r.filter((t) => status(t) === s).length}</td>)}
+                    <td className={td}>{r.filter(dueSoon).length}</td>
                     <td className={`${td} ${late ? "font-semibold text-red-700" : ""}`}>{late}</td>
                   </tr>
                 );
@@ -327,7 +387,12 @@ export default function BrandPage() {
           {FIELDS.map(([k, label, kind]) => (
             <label key={k} className={`grid gap-1 text-xs text-slate-500 ${kind === "area" || kind === "url" ? "sm:col-span-2" : ""}`}>
               {label}
-              {kind === "area" ? (
+              {kind === "select" ? (
+                <select className={input} value={form[k] ?? ""} onChange={(e) => setForm({ ...form, [k]: e.target.value })}>
+                  <option value="">— Chọn ngành hàng —</option>
+                  {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                </select>
+              ) : kind === "area" ? (
                 <textarea rows={3} className={input} value={form[k] ?? ""} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
               ) : (
                 <input type={kind} className={input} value={form[k] ?? ""} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
